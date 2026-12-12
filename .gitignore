@@ -29,3 +29,23 @@ node_modules/
 test-results/
 playwright-report/
 
+
+frontend/dist/
+*.tsbuildinfo
+*.csv
+*.xlsx
+*.wav
+*.mp4
+*.webm
+*.zip
+
+# Face/enrollment media never belong in source control. Only reviewed public demo captures are allowed.
+*.png
+*.jpg
+*.jpeg
+*.bmp
+*.webp
+*.gif
+!docs/screenshots/*.png
+!docs/screenshots/*.jpg
+!docs/screenshots/*.gif

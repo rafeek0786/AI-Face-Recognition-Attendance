@@ -1,0 +1,33 @@
+# Presence local API
+
+Run `python -m uvicorn attendance.api:app --host 127.0.0.1 --port 8603 --no-proxy-headers` after installing `requirements-api.txt` and building `frontend/dist`. Do not bind publicly or put behind a proxy. The independent adapter reuses the unchanged attendance store, image decoder, face detector, LBPH recognizer, camera scanner, exporter and strict private storage policy.
+
+`GET /api/state` creates a RAM-only synthetic workspace and issues a `presence_session` HttpOnly, SameSite=Strict cookie scoped to `/api`. Send its `csrf_token` as `X-CSRF-Token` on every mutation. Host and client must be loopback; Origin must match exactly when present. Forwarding and cross-site headers are refused. API responses are no-store; the frontend has CSP, frame and MIME protection. No CORS or remote access is supported.
+
+The state contains `csrf_token`, `mode` (`demo` or `private`), `profiles` (`code`, `name`, `consented_at`, `sample_count`), `summary` (`profiles`, `today`, `total`), `calendar` (`utc_day`, `count`, latest recorded UTC dates), `calendar_preview_limit:366`, `job`, `limits` and `limitations`. The state's calendar is a bounded preview; it cannot establish counts for older months. Request `/api/calendar?month=YYYY-MM` for complete counts in any selected month. Calendar counts are actual stored attendance, including explicitly labelled synthetic records in demo mode; missing dates in a complete month response have no records. They do not imply absence or a scheduled workday.
+
+| Method and path | Input and result |
+|---|---|
+| GET `/api/health` | Readiness; never probes a camera or private storage. |
+| POST `/api/workspace` | JSON `{mode:"private",consent:true}` explicitly opens the existing ACL-validated private database. `{mode:"demo"}` creates fresh synthetic RAM data. Returns state. Opening an already-selected mode is a no-op. |
+| GET `/api/profiles` | `search` ≤100 characters, `page` default 1, `page_size` default 12 (1–100). Returns `items,total,page,page_size,pages`. |
+| POST `/api/enroll` | Query `code,name,consent=true`; multipart repeated `files` fields, 5–20 images. Private mode only. Exactly one detected face per image; at least five distinct normalized samples enforced by the original store. Returns state. |
+| DELETE `/api/profiles/{code}` | JSON `{confirmation:"EXACT_CODE"}`. Explicit irreversible deletion of that profile, face templates and its attendance history. Stops pending recognition first. Returns state. |
+| POST `/api/demo/check-in` | JSON `{code:"DEMO-A"}`. Demo only; returns `created,source,detail,state`. This is a synthetic manual action, never recognition. |
+| POST `/api/recognize` | Private mode, query `consent=true&threshold=55`; exactly one multipart `file`. Returns `faces,unknown,new_entries,observations,source,threshold,distance_kind`. Observations contain `code` (null for unknown), native `distance`, and rectangle `box`. |
+| POST `/api/camera` | Private mode JSON `{consent:true,index:0,seconds:10,threshold:55}`. Index 0–2, 1–15 seconds. Starts one bounded background scan. Never starts automatically. |
+| GET `/api/job` | Current session job. `status` is idle/running/completed/failed/cancelled. Actual counters `frames,faces,unknown,new_entries`; completed jobs add measured `elapsed_seconds`. `camera_released:true` confirms worker cleanup. No fabricated FPS or online state. |
+| POST `/api/camera/stop` | Cancels pending callbacks and clears private RAM preview. Native camera cleanup may finish after the response. |
+| GET `/api/preview` | Latest session-only RAM JPEG, maximum 800-pixel edge and 2 MB; 404 if unavailable. Cleared on stop, mode change, enrollment, Forget, session expiry or clear. |
+| GET `/api/history` | `start,end` ISO dates, `source` empty/webcam/consented_photo/synthetic_demo, `search` ≤100; `page` ≥1, `page_size` 1–100 default 20. Returns `items,total,page,page_size,pages`. Total is exact, independent of pagination. |
+| GET `/api/calendar` | Authenticated session; required `month` strictly `YYYY-MM` (year 0001–9999). Returns `{month,items:[{utc_day,count}],timezone:"UTC"}`. SQL filters the full selected month before grouping, at most 31 recorded dates, without the state preview limit. |
+| GET `/api/export.csv` | Same date/source/search filters; exact count checked first. More than 1000 rows returns 409, never a silently truncated file. Empty exports contain headers. Existing exporter escapes spreadsheet formulas. |
+| DELETE `/api/session` | Cancels work, destroys preview and RAM session. Keeps existing persistent private database records. Reload state to create a fresh demo session. |
+
+Errors use `{detail:...}` with 401 expired/missing session, 403 security/consent, 409 busy/conflict/export bound, 413 request/image bounds, 415 content type, or 422 validation. FastAPI's structured validation detail is an array.
+
+Limits: four local sessions maximum, 30-minute idle TTL, 200 profiles, 5–20 samples per enrollment, each image ≤8 MiB and 12 megapixels, total image bytes ≤50 MiB. The ASGI receive boundary also counts actual bytes independently of Content-Length, allowing only 256 KiB multipart overhead. Authentication and private consent happen before multipart parsing. Multipart spool thresholds are per request above the full request bound, so photos remain in memory; no synced temporary image files are created. Only one upload and one vision operation can run globally per server. Models and frames are never published or written by this adapter. Uploaded images are discarded after processing; unknown images are never persisted.
+
+Private access calls the original `private_home()` only after explicit intent and consent, retaining its marker, OneDrive exclusion and ACL validation. It opens `attendance.sqlite` without resetting, reseeding, migrating or weakening its schema guard. Only one local session may open private mode at once. Isolated factory tests inject temporary stores; they never access the user's real database or physical camera.
+
+Recognition uses the original CPU LBPH algorithm and native dissimilarity threshold (default 55, range 0–150, lower is stricter), never a confidence probability. One attendance entry per profile per UTC day remains enforced by the original database constraint. There is no liveness or anti-spoofing. Camera jobs use the original 150-frame/15-second upper bound and release the device in its existing `finally`; revision/cancellation checks under the session lock prevent writes after Stop, Forget, mode changes, expiry or session clear. Physical hardware testing is not implied by synthetic camera fixtures.
