@@ -13,6 +13,17 @@
 
 ![Actual premium workplace showing labelled synthetic demonstration data](docs/screenshots/premium-desk-desktop.png)
 
+## Quick Start — Windows
+
+> **Machine-specific:** These commands use Mohammed Rafeek’s existing Windows project folder and private Python environment. Other users should follow the general installation instructions below.
+
+```powershell
+Set-Location -LiteralPath "$env:USERPROFILE\OneDrive\Desktop\projects\AI-Face-Recognition-Attendance"
+& "$env:USERPROFILE\Documents\PortfolioRebuild-Private\envs\AI-Face-Recognition-Attendance\Scripts\python.exe" scripts/start.py
+```
+
+Open **http://127.0.0.1:8603** in your browser. Stop the application with **Ctrl+C** in the same PowerShell terminal. Do not start a duplicate instance on the same port.
+
 ## Features
 
 - Explicit informed consent before saving normalized face crops.
