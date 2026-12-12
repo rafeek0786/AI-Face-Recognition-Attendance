@@ -6,7 +6,7 @@ ROOT=Path(__file__).resolve().parents[1]
 with socket.socket() as probe:
     try:probe.bind(('127.0.0.1',8603))
     except OSError:raise SystemExit('Port8603 is already in use. Do not start a duplicate server; stop your existing Presence Attendance app or choose a separate test time.')
-server=subprocess.Popen([sys.executable,str(ROOT/'scripts/start.py'),'--port','8603'],cwd=ROOT)
+server=subprocess.Popen([sys.executable,str(ROOT/'scripts/start.py'),'--no-browser','--port','8603'],cwd=ROOT)
 try:
     deadline=time.monotonic()+45
     while True:
